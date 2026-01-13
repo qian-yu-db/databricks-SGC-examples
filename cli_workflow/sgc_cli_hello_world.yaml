@@ -1,0 +1,12 @@
+experiment_name: cli_git_project_public_repo
+environment:
+  dependencies: requirements_hello_world.txt
+  env_variables:
+    MLFLOW_PATCHED_FILE_UPLOAD_TIMEOUT: "60"
+compute:
+  gpus: 1
+  gpu_type: a10
+git_repo: https://github.com/maggiewang-db/public_forecasting.git
+git_branch: main
+python_script: chronos-2-quickstart-minimal.py
+max_retries: 1
