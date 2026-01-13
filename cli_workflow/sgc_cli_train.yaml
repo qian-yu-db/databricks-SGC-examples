@@ -4,7 +4,7 @@ environment:
 compute:
   gpus: 16
   gpu_type: H100
-  gpu_node_pool_id: "e3a5e1c0-0032-4421-9d8b-6973cec7b614"
+  gpu_node_pool_id: "gpu_node_pool_id_here"
 bash_script: axolotl_fsdp.sh
 repo_snapshot: 
   local_repo_path: /Users/q.yu/workspace/developments/sgc_recipes/cli_workflow
