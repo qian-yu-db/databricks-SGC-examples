@@ -1,0 +1,14 @@
+experiment_name: sgc_cli_train_test
+environment:
+  env_variables:
+compute:
+  gpus: 16
+  gpu_type: H100
+  gpu_node_pool_id: "e3a5e1c0-0032-4421-9d8b-6973cec7b614"
+bash_script: axolotl_fsdp.sh
+repo_snapshot: 
+  local_repo_path: /Users/q.yu/workspace/developments/sgc_recipes/cli_workflow
+  remote_volume: /Volumes/renesas_scraped/temp/repo_tar_balls
+max_retries: 0
+parameters:
+  run_name: sgc_cli_train_test

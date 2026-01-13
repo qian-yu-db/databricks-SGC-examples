@@ -1,0 +1,15 @@
+.env
+.databricks
+.vscode
+.DS_Store
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+dist/
+build/
+
+.claude/

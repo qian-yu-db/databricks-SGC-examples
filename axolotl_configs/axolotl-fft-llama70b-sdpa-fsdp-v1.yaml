@@ -1,0 +1,183 @@
+# Axolotl Configuration: Llama-3.3-70B FFT with SDPA (FSDP v1)
+# with OOM Error
+
+base_model: meta-llama/Llama-3.3-70B-Instruct
+model_type: llama
+
+# ============================================
+# LIGER KERNEL OPTIMIZATIONS
+# ============================================
+
+plugins:
+  - axolotl.integrations.liger.LigerPlugin
+
+liger_rope: true
+liger_rms_norm: true
+liger_glu_activation: true
+liger_fused_linear_cross_entropy: true
+
+# ============================================
+# DATASET CONFIGURATION
+# ============================================
+
+chat_template: llama3
+
+datasets:
+  - path: mlabonne/FineTome-100k-dedup
+    type: chat_template
+    split: train[:20%]  # 20,000 examples for testing
+    field_messages: conversations
+    message_property_mappings:
+      role: from
+      content: value
+
+dataset_prepared_path: last_run_prepared
+val_set_size: 0.02  # 2% validation
+
+# ============================================
+# OUTPUT CONFIGURATION
+# ============================================
+
+output_dir: /tmp/llama3-70b-fft-fsdp1
+
+# ============================================
+# TRAINING HYPERPARAMETERS
+# ============================================
+
+# Sequence length - full 2048 enabled by activation_offloading
+sequence_len: 2048
+sample_packing: true
+pad_to_sequence_len: true
+eval_sample_packing: false
+
+# ============================================
+# ACTIVATION OFFLOADING (CRITICAL FOR 70B)
+# ============================================
+# Offloads activation tensors to CPU during backward pass
+# Required for 70B models at sequence length > 1024
+activation_offloading: true
+
+# Batch size and gradient accumulation
+# Optimized for 32 H100 GPUs: 1 × 8 × 32 = 256 effective batch
+micro_batch_size: 1
+gradient_accumulation_steps: 32
+
+# Training duration
+num_epochs: 1
+
+# Optimizer and learning rate
+optimizer: adamw_torch_fused
+lr_scheduler: cosine
+learning_rate: 2e-5
+warmup_ratio: 0.1
+
+# Mixed precision
+bf16: true
+tf32: false
+
+# ============================================
+# SDPA ATTENTION CONFIGURATION
+# ============================================
+
+# Triple SDPA config for explicit PyTorch native attention
+flash_attention: false
+attn_implementation: sdpa
+sdpa_attention: true
+
+# ============================================
+# MEMORY OPTIMIZATIONS
+# ============================================
+
+# Enable both gradient_checkpointing AND fsdp_activation_checkpointing
+# for maximum memory savings
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+
+# ============================================
+# FSDP v1 CONFIGURATION
+# ============================================
+
+# Note: No fsdp_version key = defaults to FSDP v1
+# Using fsdp_ prefixed keys in fsdp_config (v1 format)
+
+fsdp:
+  - full_shard
+  - auto_wrap
+
+fsdp_config:
+  # Auto-wrap policy (FSDP v1 format with fsdp_ prefix)
+  fsdp_auto_wrap_policy: TRANSFORMER_BASED_WRAP
+  fsdp_transformer_layer_cls_to_wrap: LlamaDecoderLayer
+
+  # Sharding strategy (replaces reshard_after_forward in v2)
+  fsdp_sharding_strategy: FULL_SHARD
+
+  # State dict type
+  fsdp_state_dict_type: FULL_STATE_DICT
+
+  # CPU offloading (CRITICAL for 70B model)
+  fsdp_offload_params: true
+
+  # Activation checkpointing
+  fsdp_activation_checkpointing: true
+
+  # FSDP optimizations
+  fsdp_limit_all_gathers: true
+  fsdp_sync_module_states: true
+  fsdp_use_orig_params: false  # Liger requires false
+  fsdp_cpu_ram_efficient_loading: true
+  fsdp_backward_prefetch: BACKWARD_PRE
+  fsdp_forward_prefetch: true
+
+# ============================================
+# DATALOADER OPTIMIZATION
+# ============================================
+
+dataloader_num_workers: 16
+dataloader_prefetch_factor: 256
+dataloader_pin_memory: false       # False with CPU offload
+dataset_processes: 192
+
+# ============================================
+# LOGGING AND CHECKPOINTING
+# ============================================
+
+logging_steps: 10
+evals_per_epoch: 2
+saves_per_epoch: 1
+save_strategy: "epoch"
+
+# ============================================
+# SPECIAL TOKENS
+# ============================================
+
+special_tokens:
+  pad_token: <|finetune_right_pad_id|>
+  eos_token: <|eot_id|>
+
+# ============================================
+# WANDB (Optional)
+# ============================================
+wandb_mode: disabled
+wandb_project:
+wandb_entity:
+wandb_watch:
+wandb_name:
+wandb_log_model:
+
+# ============================================
+# MLflow (Recommended)
+# ============================================
+use_mlflow: true
+mlflow_tracking_uri: databricks
+mlflow_run_name: fft-70b-liger-fsdp1-ucvolume
+hf_mlflow_log_artifacts: false
+
+# ============================================
+# ADDITIONAL SETTINGS
+# ============================================
+
+max_memory_mb: 75000
+weight_decay: 0.0
+resume_from_checkpoint:

@@ -1,0 +1,171 @@
+# Axolotl Configuration: Qwen2.5-32B FFT with Flash Attention 2
+# Translated from TRL notebook: Dummy-Inputs-Qwen-32B-Fine-Tuning-TRL-FlashAttn2.py
+#
+# Key features:
+# - Full Fine-Tuning (FFT) - 100% of 32.7B parameters
+# - Flash Attention 2 (direct library, not SDPA)
+# - FSDP with CPU offloading
+# - Synthetic dummy data for benchmarking
+# - 16× H100 80GB GPUs
+
+base_model: Qwen/Qwen2.5-32B-Instruct
+model_type: qwen2
+
+# Trust remote code (required for some Qwen models)
+trust_remote_code: true
+
+# ============================================
+# DATASET CONFIGURATION
+# ============================================
+
+# Note: Using real dataset here since Axolotl doesn't support synthetic data natively
+# For production use, replace with your actual dataset
+# For benchmarking, use a small subset to match TRL notebook behavior
+
+datasets:
+  - path: yahma/alpaca-cleaned
+    type: alpaca
+    split: train[:10%]  # Small subset for testing (matches 2048 examples from TRL)
+
+# Alternative: Use FineTome for production
+# datasets:
+#   - path: mlabonne/FineTome-100k
+#     type: chat_template
+#     split: train[:2%]
+#     field_messages: conversations
+#     message_property_mappings:
+#       role: from
+#       content: value
+
+chat_template: qwen_25  # Qwen 2.5 template (fixed from invalid 'qwen2')
+dataset_prepared_path: last_run_prepared
+val_set_size: 0.0  # No validation (matches TRL notebook)
+
+# ============================================
+# OUTPUT CONFIGURATION
+# ============================================
+
+output_dir: /Volumes/renesas_scraped/temp/model_outputs/qwen32b-fft-sdpa-fsdp
+
+# ============================================
+# TRAINING HYPERPARAMETERS
+# ============================================
+
+# Sequence length (matches TARGET_LEN in TRL notebook)
+sequence_len: 2048
+sample_packing: false
+
+# Batch size and gradient accumulation
+# TRL: PER_DEVICE_BATCH=1, GRAD_ACCUM=8, 16 GPUs
+# Axolotl: micro_batch_size × gradient_accumulation_steps × num_gpus = effective batch
+micro_batch_size: 1                    # Matches TRL PER_DEVICE_BATCH
+gradient_accumulation_steps: 8         # Matches TRL GRAD_ACCUM
+# Effective batch size: 1 × 8 × 16 = 128
+
+# Training duration
+num_epochs: 1
+
+# Optimizer and learning rate
+optimizer: adamw_torch_fused
+lr_scheduler: cosine
+learning_rate: 5e-5                    # Matches TRL LR
+warmup_ratio: 0.03                     # Matches TRL warmup_ratio
+
+# Mixed precision
+bf16: auto
+tf32: false
+
+# ============================================
+# SDPA ATTENTION CONFIGURATION
+# ============================================
+
+# Use PyTorch native SDPA (Scaled Dot-Product Attention)
+# This is faster than Flash Attention 2 with FSDP + CPU offload on H100
+sdpa_attention: true
+
+# ============================================
+# MEMORY OPTIMIZATIONS
+# ============================================
+
+# Activation checkpointing (matches FSDP activation_checkpointing in TRL)
+activation_checkpointing: true
+activation_checkpointing_kwargs:
+  use_reentrant: false  # Matches TRL activation_checkpointing_reentrant=False
+
+# ============================================
+# FSDP CONFIGURATION
+# ============================================
+
+# FSDP strategy (matches TRL fsdp="full_shard auto_wrap offload")
+fsdp:
+  - full_shard
+  - auto_wrap
+  - offload  # CPU offloading enabled
+
+fsdp_config:
+  # Auto-wrap policy (matches TRL FSDP config)
+  fsdp_auto_wrap_policy: TRANSFORMER_BASED_WRAP
+  fsdp_transformer_layer_cls_to_wrap: Qwen2DecoderLayer
+
+  # Sharding strategy
+  fsdp_sharding_strategy: FULL_SHARD
+
+  # State dict type
+  fsdp_state_dict_type: FULL_STATE_DICT
+
+  # CPU offloading (KEY: matches TRL fsdp_offload_params=True)
+  fsdp_offload_params: true
+
+  # Activation checkpointing (matches TRL activation_checkpointing=True)
+  fsdp_activation_checkpointing: true
+
+  # Other FSDP optimizations (matches TRL config)
+  fsdp_limit_all_gathers: true           # Matches limit_all_gathers
+  fsdp_sync_module_states: true          # Matches sync_module_states
+  fsdp_use_orig_params: true             # Matches use_orig_params
+  fsdp_cpu_ram_efficient_loading: true   # Memory optimization
+  fsdp_backward_prefetch: BACKWARD_PRE   # Performance optimization
+
+# ============================================
+# LOGGING AND CHECKPOINTING
+# ============================================
+
+logging_steps: 5                       # Matches TRL logging_steps
+save_strategy: "no"                    # Matches TRL save_strategy="no"
+evals_per_epoch: 0                     # No mid-training eval
+saves_per_epoch: 0                     # No mid-training saves
+
+# ============================================
+# SPECIAL TOKENS
+# ============================================
+
+special_tokens:
+  pad_token: "<|endoftext|>"
+  eos_token: "<|im_end|>"
+
+# ============================================
+# WANDB (Optional)
+# ============================================
+
+wandb_project:
+wandb_entity:
+wandb_watch:
+wandb_name:
+wandb_log_model:
+
+# ============================================
+# ADDITIONAL SETTINGS
+# ============================================
+
+# Gradient checkpointing in training args
+# Note: Set to false since we use FSDP activation checkpointing
+gradient_checkpointing: false          # Matches TRL gradient_checkpointing=False
+
+# Weight decay
+weight_decay: 0.0                      # Matches TRL default
+
+# Disable unused features
+load_in_8bit: false
+load_in_4bit: false
+adapter:  # No LoRA/adapters (FFT)
+pad_to_sequence_len: false
