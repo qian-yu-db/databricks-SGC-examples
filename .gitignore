@@ -13,3 +13,6 @@ dist/
 build/
 
 .claude/
+sgcli_python_wheel/
+*.log
+CLAUDE.md
